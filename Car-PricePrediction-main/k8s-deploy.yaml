@@ -1,0 +1,138 @@
+# apiVersion: apps/v1
+# kind: Deployment
+# metadata:
+#   name: carprice-deploy
+# spec:
+#   replicas: 1
+#   selector:
+#     matchLabels:
+#       app: carprice
+#   template:
+#     metadata:
+#       labels:
+#         app: carprice
+#     spec:
+#       containers:
+#       - name: carprice
+#         image: mannemruthwik/carprice:legacy
+#         imagePullPolicy: IfNotPresent
+#         ports:
+#         - containerPort: 8081
+#         env:
+#         - name: PORT
+#           value: "8081"
+# ---
+# apiVersion: v1
+# kind: Service
+# metadata:
+#   name: carprice-svc
+# spec:
+#   type: NodePort
+#   selector:
+#     app: carprice
+#   ports:
+#   - port: 8081
+#     targetPort: 8081
+#     nodePort: 30081
+
+# --------------------- SPLUNK ---------------------
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: splunk
+  labels:
+    app: splunk
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: splunk
+  template:
+    metadata:
+      labels:
+        app: splunk
+    spec:
+      containers:
+      - name: splunk
+        image: splunk/splunk:latest
+        ports:
+        - containerPort: 8000   # Web UI
+        - containerPort: 8088   # HEC
+        - containerPort: 8089   # Management
+        env:
+        - name: SPLUNK_START_ARGS
+          value: "--accept-license"
+        - name: SPLUNK_GENERAL_TERMS
+          value: "--accept-sgt-current-at-splunk-com"
+        - name: SPLUNK_PASSWORD
+          value: "admin123"
+        volumeMounts:
+        - name: splunk-data
+          mountPath: /opt/splunk/var
+      volumes:
+      - name: splunk-data
+        emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: splunk-service
+  labels:
+    app: splunk
+spec:
+  type: NodePort
+  selector:
+    app: splunk
+  ports:
+  - name: web
+    port: 8000
+    targetPort: 8000
+    nodePort: 30080
+  - name: hec
+    port: 8088
+    targetPort: 8088
+    nodePort: 30088
+
+# --------------------- CARPRICE APP ---------------------
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: carprice-deploy
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: carprice
+  template:
+    metadata:
+      labels:
+        app: carprice
+    spec:
+      containers:
+      - name: carprice
+        image: mannemruthwik/carprice:legacy
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8081
+        env:
+        - name: PORT
+          value: "8081"
+        - name: SPLUNK_HEC_URL
+          value: "http://splunk-service:8088/services/collector"
+        - name: SPLUNK_HEC_TOKEN
+          value: "d1eeb379-3e61-4859-aa95-2a0e8a7b3ca8"
+        - name: SPLUNK_INDEX
+          value: "main"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: carprice-svc
+spec:
+  type: NodePort
+  selector:
+    app: carprice
+  ports:
+  - port: 8081
+    targetPort: 8081
+    nodePort: 30081
